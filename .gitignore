@@ -3,6 +3,12 @@
 # raycast
 raycast
 
+# github cli
+gh
+
+# openlogi
+openlogi
+
 # orbstack
 orbctl.fish
 kubectl.fish
