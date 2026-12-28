@@ -1,56 +1,60 @@
 #!/bin/bash
+set -euo pipefail
 
-# system required: macOS
-# package manager: Homebrew
-# cask: kitty
-# formulae: fish mise starship bat zoxide fzf lsd fd ripgrep git-delta difftastic
-# fonts: Maple Mono NF CN
+if [[ $(uname -s) != Darwin ]]; then
+    echo "This setup supports macOS only." >&2
+    exit 1
+fi
 
-# Homebrew
-echo "Install Homebrew (will not install if already exists)"
-[ -x "$(command -v brew)" ] || /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" || echo "Successfully installed Homebrew"
+repo=$(cd "$(dirname "$0")" && pwd -P)
+config_dir=${XDG_CONFIG_HOME:-"$HOME/.config"}
 
-# create symlinks
-echo "Create symlinks of dotfiles (will not override if already exists)"
-[ -d "$HOME/.config" ] && ln -s $HOME/dotfiles/.config/* $HOME/.config || ln -s $HOME/dotfiles/.config $HOME
+# Homebrew may already be installed but missing from a new login shell's PATH.
+if ! command -v brew >/dev/null; then
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+fi
+if ! command -v brew >/dev/null; then
+    installer=$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)
+    /bin/bash -c "$installer"
+fi
+brew bundle install --file="$repo/Brewfile" --no-upgrade
 
-# fish shell
-echo "Install fish shell & add fish to /etc/shells & change shell to fish"
-[ -x "$(command -v fish)" ] || brew install fish || echo $(which fish) | sudo tee -a /etc/shells || chsh -s $(which fish) || echo "Successfully installed fish shell"
+# Link files individually so an existing config directory can be reused.
+git -C "$repo" ls-files -z --cached --others --exclude-standard -- .config/ |
+while IFS= read -r -d '' file; do
+    src="$repo/$file"
+    dst="$config_dir/${file#.config/}"
+    if [[ ! -f "$src" || "$src" -ef "$dst" ]]; then
+        continue
+    fi
+    if [[ -e "$dst" || -L "$dst" ]]; then
+        echo "Keeping existing $dst" >&2
+        continue
+    fi
+    mkdir -p "${dst%/*}"
+    ln -s "$src" "$dst"
+done
 
-# kitty
-echo "Install kitty terminal"
-[ -x "$(command -v kitty)" ] || brew install --cask kitty || echo "Successfully installed kitty terminal"
+# Docker is optional. Leave existing completions alone.
+completion="$config_dir/fish/completions/docker.fish"
+if command -v docker >/dev/null && [[ ! -e "$completion" && ! -L "$completion" ]]; then
+    mkdir -p "${completion%/*}"
+    docker_fish=$(docker completion fish)
+    printf '%s\n' "$docker_fish" > "$completion"
+fi
 
-# Install dependencies via Homebrew
-echo "Install dependencies via Homebrew (will not install if already exists)"
-echo "Dependencies: fish mise starship bat zoxide fzf lsd fd ripgrep git-delta difftastic"
+fish_path="$(brew --prefix)/bin/fish"
+if [[ ! -x "$fish_path" ]]; then
+    echo "Cannot find fish at $fish_path" >&2
+    exit 1
+fi
+if ! grep -Fxq "$fish_path" /etc/shells; then
+    printf '%s\n' "$fish_path" | sudo tee -a /etc/shells >/dev/null
+fi
 
-# mise
-[ -x "$(command -v mise)" ] || brew install mise || echo "Successfully installed mise"
+login_shell=$(dscl . -read "/Users/$(id -un)" UserShell)
+if [[ "${login_shell#UserShell: }" != "$fish_path" ]]; then
+    chsh -s "$fish_path"
+fi
 
-# starship
-[ -x "$(command -V starship)" ] || brew install starship || echo "Successfully installed starship"
-
-# bat
-[ -x "$(command -V bat)" ] || brew install bat || echo "Successfully installed bat"
-
-# zoxide
-[ -x "$(command -V zoxide)" ] || brew install zoxide || echo "Successfully installed zoxide"
-
-# fzf
-[ -x "$(command --version fzf)" ] || brew install fzf || echo "Successfully installed fzf"
-
-# lsd
-[ -x "$(command -V lsd)" ] || brew install lsd || echo "Successfully installed lsd"
-
-# fd
-[ -x "$(command -V fd)" ] || brew install fd || echo "Successfully installed fd"
-
-# ripgrep git-delta difftastic
-echo "Install ripgrep git-delta difftastic"
-brew install ripgrep git-delta difftastic || echo "Successfully installed dependencies: ripgrep git-delta difftastic"
-
-# fonts
-echo "Install Maple Mono NF CN fonts"
-brew install --cask font-maple-mono-nf-cn || echo "Successfully installed Maple Mono NF CN fonts"
+echo "Dotfiles setup complete."

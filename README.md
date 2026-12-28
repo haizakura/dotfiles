@@ -4,8 +4,22 @@
 - Package Manager: Homebrew
 - Terminal emulators: Rex and kitty
 - Shell: fish
-- Dependencies: mise starship bat zoxide fzf lsd fd ripgrep git-delta difftastic
+- Dependencies: [Brewfile](Brewfile)
 - Required Fonts: [Maple Mono NF CN](https://github.com/subframe7536/maple-font)
+
+### Setup
+
+Run `./setup.sh` from a macOS checkout. It installs Homebrew if needed, runs
+`brew bundle install --no-upgrade`, and sets Fish as your login shell.
+Registering Fish in `/etc/shells` may require your password.
+
+The script links individual files under `$XDG_CONFIG_HOME` (default
+`~/.config`) and leaves existing files and symlinks alone. Rerun it after
+pulling new config files or installing Docker to generate missing completions.
+Keep the checkout in place so the links continue to work.
+
+Edit [theme.fish](.config/fish/conf.d/theme.fish) to change Fish colors.
+Universal variables and generated completions stay local.
 
 ### Rex shortcuts
 
