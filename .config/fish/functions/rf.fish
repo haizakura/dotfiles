@@ -10,14 +10,19 @@ function rf --description "Find with ripgrep and fzf"
     end
 
     argparse H -- $argv; or return 1
-    set -q _flag_H; and set _flag_H "--hidden"
+    set -q _flag_H; and set _flag_H --hidden
     test (uname) = Darwin; and set exclude "-g !Applications -g !Library"
-    set rg "rg -L --line-number --no-heading --color always --smart-case $_flag_H $exclude"
+    set rg "rg -L --line-number --no-heading --color always --smart-case $_flag_H $exclude --"
+
+    # Keep each search's two queries private, including across concurrent panes.
+    set -lx rf_dir (mktemp -d); or return 1
     set toggle '
         if string match -q "*ripgrep*" "$FZF_PROMPT"
-            echo "unbind(change)+change-prompt(fzf> )+enable-search+transform-query:echo \{q} > /tmp/rf-r; cat /tmp/rf-f"
+            printf "%s" "$FZF_QUERY" > "$rf_dir/rg"
+            echo \'unbind(change)+change-prompt(fzf> )+enable-search+transform-query:cat "$rf_dir/fzf" 2>/dev/null\'
         else
-            echo "rebind(change)+change-prompt(ripgrep> )+disable-search+transform-query:echo \{q} > /tmp/rf-f; cat /tmp/rf-r"
+            printf "%s" "$FZF_QUERY" > "$rf_dir/fzf"
+            echo \'rebind(change)+change-prompt(ripgrep> )+disable-search+transform-query:cat "$rf_dir/rg"\'
         end'
 
     test "$EDITOR" = code; and set edit "$EDITOR -g {1}:{2}"; or set edit "$EDITOR {1} +{2}"
@@ -33,5 +38,8 @@ function rf --description "Find with ripgrep and fzf"
         --bind "change:reload:sleep 0.1; $rg {q} || true" \
         --bind "alt-0:transform:$toggle" \
         --bind "enter:become($edit)"
-    rm -f /tmp/rf-{r,f}
+    set -l result $status
+    rm -f "$rf_dir/rg" "$rf_dir/fzf"
+    rmdir "$rf_dir"
+    return $result
 end
